@@ -111,7 +111,7 @@ window.onAct = async (a, d, btn) => {
       if (await confirmBox(`Remove ${d.name}?`, "It stops receiving work. To link it again, send it the connect code.", "Remove device", true))
         act("remove_peer", { id: d.id });
       return;
-    case "copy": return copyText(S.code, btn);
+    case "copy": return copyText(btn.dataset.text || S.code, btn);
     case "bench": return act("bench", { n: 10 }, btn);
     case "go": location.hash = "#/" + d.to; return;
     case "pick-blender": {
@@ -447,7 +447,7 @@ function viewDevices(s) {
 
   h += `<section class="card enter" aria-labelledby="add-h"><div class="card-h"><div class="avatar accent">${icon("plus")}</div><h2 id="add-h">${(s.peers || []).length ? "Link another PC" : "Link a render PC"}</h2></div>
     <div class="how" style="margin-bottom:20px">
-      <div class="s"><span class="n">1</span><div><b>Install</b><span>Send your friend RenderLink-Windows.zip. They run "Install RenderLink".</span></div></div>
+      <div class="s"><span class="n">1</span><div><b>Install</b><span>Send your friend this setup link. They download it and double-click it: <span class="mono" style="font-weight:500;overflow-wrap:anywhere">github.com/Mukesh7841/RenderLink/releases/latest/download/RenderLink-Setup.bat</span> <button class="btn sm ghost" data-act="copy" data-text="https://github.com/Mukesh7841/RenderLink/releases/latest/download/RenderLink-Setup.bat">${icon("copy")} Copy link</button></span></div></div>
       <div class="s"><span class="n">2</span><div><b>Send the code</b><span>Copy the code below and send it on WhatsApp.</span></div></div>
       <div class="s"><span class="n">3</span><div><b>Allow</b><span>They paste it; a request appears here. Press Allow.</span></div></div></div>
     ${s.code ? `<label class="label" for="codeBox">Connect code</label><div class="code-box" style="margin-top:6px"><code id="codeBox">${esc(s.code)}</code><button class="btn" data-act="copy">${icon("copy")} Copy</button></div>

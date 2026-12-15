@@ -6,20 +6,21 @@ Render Blender files on a friend's faster PC (and your Mac at the same time) wit
 - Every frame is its own file, so a power cut or a closed laptop never loses work. The render continues where it stopped.
 - **Updates install by themselves** on every Mac and PC (see [Updates](#updates)).
 
-## Download
+## Setup (one step, nothing to install first)
 
-Get the latest files from the **[Releases page](../../releases/latest)**:
+**Windows render PC:** download **[RenderLink-Setup.bat](../../releases/latest/download/RenderLink-Setup.bat)** and double-click it.
+If Windows says *"Windows protected your PC"*, press **More info** → **Run anyway**. That's all: RenderLink opens by itself.
 
-| You are… | Download | Then |
-| --- | --- | --- |
-| The **render PC** (Windows) | `RenderLink-Windows.zip` | Unzip, double-click **Install RenderLink.bat**, read *READ ME FIRST.txt* |
-| The **Mac** that sends the renders | `RenderLink-Mac.zip` | Unzip, double-click **Install RenderLink.command** |
+**Mac:** open **Terminal**, paste this line and press Return:
 
-Both computers need the **same Blender version**.
-The Mac installer needs [Homebrew](https://brew.sh). It installs Python, Syncthing and ffmpeg if they are missing.
-The Windows installer gets Python and Syncthing by itself.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash
+```
 
-The first time you open the Mac installer, macOS may say it is from an unidentified developer. Right-click **Install RenderLink.command**, choose **Open**, then **Open** again.
+Setup takes 1-3 minutes and brings everything it needs (its own Python, Syncthing, ffmpeg).
+Run it again any time to repair; settings and renders are kept.
+
+The only other thing: both computers need the **same Blender version** from blender.org.
 
 ## Linking the two computers
 
@@ -65,7 +66,7 @@ git commit -am "Fix …"
 ./release.sh 1.0.1 "What changed"
 ```
 
-`release.sh` sets the version, builds the three zips, tags the commit and creates the GitHub release with `gh`. All copies pick it up automatically. `./release.sh --build-only` just builds the zips into `dist/`.
+`release.sh` sets the version, builds the app package, tags the commit and creates the GitHub release with `gh`. All copies pick it up automatically. `./release.sh --build-only` just builds into `dist/`.
 
 Updates never run from a developer checkout (a folder with `.git` or a `DEV` file), so working on the code never replaces it.
 
@@ -80,6 +81,7 @@ Updates never run from a developer checkout (a folder with `.git` or a `DEV` fil
 
 ## Code
 
+- `install.sh` / `install.ps1`: one-step setup (Mac / Windows). `RenderLink-Setup.bat` runs `install.ps1`.
 - `launch.py`: starter; installs a downloaded update before the app loads.
 - `renderlink/app.py`: local web server + window (pywebview). UI in `renderlink/ui/`.
 - `renderlink/coordinator.py` (Mac only): splits the job into chunks of 10 frames, sends the first to the PC, renders the rest on the Mac too, reassigns work from a machine that goes quiet.
