@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RenderLink · Render Node</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/favicon.png">
+</head>
+<body style="overflow:auto">
+<a class="skip" href="#main">Skip to content</a>
+<div id="offline" class="offline-bar hidden" role="alert"></div>
+<main class="solo" id="main" tabindex="-1">
+  <header class="solo-head">
+    <div class="brand" style="padding:0;flex:1"><div class="mark" id="mark"></div><div><b>RenderLink</b><span id="who">Render node</span></div></div>
+    <span id="pill"></span>
+  </header>
+  <div id="view" class="stack lg"></div>
+</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/common.js"></script>
+<script src="/worker.js"></script>
+</body>
+</html>

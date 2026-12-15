@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RenderLink</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/favicon.png">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar" aria-label="Primary">
+    <div class="brand"><div class="mark" id="mark"></div><div><b>RenderLink</b><span id="who">Controller</span></div></div>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+    <div class="nodes" id="nodes" aria-label="Machines"></div>
+  </aside>
+  <main class="main" id="main" tabindex="-1">
+    <div id="offline" class="offline-bar hidden" role="alert"></div>
+    <div class="page" id="page"></div>
+  </main>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/common.js"></script>
+<script src="/mac.js"></script>
+</body>
+</html>

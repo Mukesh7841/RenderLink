@@ -1,0 +1,90 @@
+# RenderLink
+
+Render Blender files on a friend's faster PC (and your Mac at the same time) with one button. The finished MP4 comes back to the Mac by itself.
+
+- No server, no cloud: files go straight between the two computers through [Syncthing](https://syncthing.net) (encrypted, works across different homes and networks).
+- Every frame is its own file, so a power cut or a closed laptop never loses work. The render continues where it stopped.
+- **Updates install by themselves** on every Mac and PC (see [Updates](#updates)).
+
+## Download
+
+Get the latest files from the **[Releases page](../../releases/latest)**:
+
+| You are… | Download | Then |
+| --- | --- | --- |
+| The **render PC** (Windows) | `RenderLink-Windows.zip` | Unzip, double-click **Install RenderLink.bat**, read *READ ME FIRST.txt* |
+| The **Mac** that sends the renders | `RenderLink-Mac.zip` | Unzip, double-click **Install RenderLink.command** |
+
+Both computers need the **same Blender version**.
+The Mac installer needs [Homebrew](https://brew.sh). It installs Python, Syncthing and ffmpeg if they are missing.
+The Windows installer gets Python and Syncthing by itself.
+
+The first time you open the Mac installer, macOS may say it is from an unidentified developer. Right-click **Install RenderLink.command**, choose **Open**, then **Open** again.
+
+## Linking the two computers
+
+1. On the Mac, open RenderLink, go to **Devices** and press **Copy** next to the connect code. Send it to your friend.
+2. On the PC, paste the code and press **Link PC**.
+3. On the Mac, the Devices page shows "… wants to connect". Press **Allow**. Both sides now say *Connected*.
+
+## Rendering
+
+1. Drop `.blend` files on the window, or press **Choose files**. Many scenes at once are fine.
+2. RenderLink checks the Blender version, camera, frame range, missing textures and output settings.
+3. The Mac renders a first, middle and last preview frame at full quality. Add any other frame by number (`2:150` = scene 2, frame 150).
+4. Press **Start render**. Nothing goes to the PC before this.
+5. When the PC's first frame arrives, it is shown next to your preview ("Matches preview" or the difference).
+6. Watch progress, time left and the **Frame map** (which machine renders which part). **Stop** and **Resume** at any time.
+7. When all frames are in, the MP4 is made and plays inside the app. The PNG frames stay in the output folder.
+
+**Speed test**: import a .blend, open **Speed test** and press *Run speed test*. Both machines render the same 10 frames and the app says how much faster the PC is.
+
+### What RenderLink never does
+
+- Change samples, resolution or the look. It only sets the output to PNG and picks the right GPU (Mac: Metal, PC: OptiX/CUDA/HIP). Your original `.blend` is not touched; a packed copy is sent.
+- Run scripts stored inside `.blend` files (on either computer).
+- Delete frames. Black or very different frames get a warning, and **Re-render** moves the old one to `rejected/`.
+- Start when the two computers have different Blender versions.
+
+## Updates
+
+Each installed copy checks this repository's latest release every 30 minutes and at start.
+When there is a newer version it:
+
+1. downloads it and checks it (SHA-256),
+2. waits until nothing is rendering on that computer (at most 30 minutes, then installs anyway),
+3. restarts itself on the new version. A render in progress pauses for a few seconds and continues where it stopped.
+
+The open window reloads by itself. **Settings › About & updates** on the Mac (and *This PC* on the render PC) shows the state, with *Check now* and *Install now*.
+The previous version is kept in `update/previous/` inside the app folder.
+
+### Publishing a fix (maintainer)
+
+```bash
+git commit -am "Fix …"
+./release.sh 1.0.1 "What changed"
+```
+
+`release.sh` sets the version, builds the three zips, tags the commit and creates the GitHub release with `gh`. All copies pick it up automatically. `./release.sh --build-only` just builds the zips into `dist/`.
+
+Updates never run from a developer checkout (a folder with `.git` or a `DEV` file), so working on the code never replaces it.
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| Final MP4 + frames | `~/RenderLink/output/<name>/` (change in Settings) |
+| Logs | `~/RenderLink/logs/` |
+| App (Mac) | `~/Library/Application Support/RenderLink/app` |
+| App (Windows) | `%LOCALAPPDATA%\RenderLink\app` |
+
+## Code
+
+- `launch.py`: starter; installs a downloaded update before the app loads.
+- `renderlink/app.py`: local web server + window (pywebview). UI in `renderlink/ui/`.
+- `renderlink/coordinator.py` (Mac only): splits the job into chunks of 10 frames, sends the first to the PC, renders the rest on the Mac too, reassigns work from a machine that goes quiet.
+- `renderlink/worker.py` (both): renders its chunks, a small JPG first, then the final PNG.
+- `renderlink/syncthing.py`: file transfer.
+- `renderlink/updater.py`: automatic updates from GitHub Releases.
+- `renderlink/bl_scripts/rl_blender.py`: inspect / pack / render inside Blender.
+- Tests: `tests/e2e_local.py` (whole pipeline without Syncthing).

@@ -1,0 +1,9 @@
+.venv/
+dist/
+__pycache__/
+*.pyc
+._*
+.DS_Store
+.claude/
+DEV
+tests/*.blend1
