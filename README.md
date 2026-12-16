@@ -9,7 +9,9 @@ Render Blender files on a friend's faster PC (and your Mac at the same time) wit
 ## Setup (one step, nothing to install first)
 
 **Windows render PC:** download **[RenderLink-Setup.bat](../../releases/latest/download/RenderLink-Setup.bat)** and double-click it.
-If Windows says *"Windows protected your PC"*, press **More info** → **Run anyway**. That's all: RenderLink opens by itself.
+If Windows says *"Windows protected your PC"*, press **More info** → **Run anyway**.
+A window asks where to put RenderLink (it suggests the **D:** drive). Pick a drive or folder and press OK; that's all, RenderLink opens by itself.
+App, settings and renders all stay in that one `RenderLink` folder. To move it to another drive later, run the setup again and pick the new place: settings and the link to the Mac move along, and the old folder is removed.
 
 **Mac:** open **Terminal**, paste this line and press Return:
 
@@ -77,7 +79,7 @@ Updates never run from a developer checkout (a folder with `.git` or a `DEV` fil
 | Final MP4 + frames | `~/RenderLink/output/<name>/` (change in Settings) |
 | Logs | `~/RenderLink/logs/` |
 | App (Mac) | `~/Library/Application Support/RenderLink/app` |
-| App (Windows) | `%LOCALAPPDATA%\RenderLink\app` |
+| App + data (Windows) | the folder picked in setup, e.g. `D:\RenderLink` |
 
 ## Code
 

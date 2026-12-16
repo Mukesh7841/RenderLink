@@ -7,3 +7,4 @@ __pycache__/
 .claude/
 DEV
 tests/*.blend1
+data_home.txt

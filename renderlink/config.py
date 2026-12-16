@@ -15,7 +15,22 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 BL_SCRIPT = os.path.join(APP_DIR, "bl_scripts", "rl_blender.py")
 UI_DIR = os.path.join(APP_DIR, "ui")
 
-HOME = os.path.abspath(os.environ.get("RENDERLINK_HOME") or os.path.join(os.path.expanduser("~"), "RenderLink"))
+def _home():
+    """Data folder: RENDERLINK_HOME, else the folder the installer chose (data_home.txt next to launch.py),
+    else ~/RenderLink."""
+    if os.environ.get("RENDERLINK_HOME"):
+        return os.environ["RENDERLINK_HOME"]
+    try:
+        with open(os.path.join(os.path.dirname(APP_DIR), "data_home.txt"), encoding="utf-8-sig") as f:
+            p = f.read().strip()
+            if p:
+                return p
+    except OSError:
+        pass
+    return os.path.join(os.path.expanduser("~"), "RenderLink")
+
+
+HOME = os.path.abspath(_home())
 
 
 def path(*parts):
