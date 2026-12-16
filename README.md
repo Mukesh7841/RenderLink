@@ -57,6 +57,12 @@ The only other thing: every computer needs the **same Blender version** (same ma
 - Delete frames. Black or very different frames get a warning, and **Re-render** moves the old one to `rejected/`.
 - Start when the two computers have different Blender versions.
 
+## Use with Claude Code (MCP)
+
+RenderLink can be driven by Claude Code: import a `.blend`, look at the preview frames, start the render, follow it and get the MP4 path.
+On the main Mac open **Settings › Use with Claude Code**, press **Copy**, paste the command into Terminal once, then start a new Claude Code session. Then just ask, e.g. *"render ~/Desktop/reel.blend with RenderLink"*.
+Tools: `status`, `import_blend`, `preview`, `start_render`, `stop_render`, `resume_render`, `speed_test`, `wait`, `redo_frames`, `open_app`. Claude cannot link or remove devices.
+
 ## Updates
 
 Each installed copy checks this repository's latest release every 30 minutes and at start.

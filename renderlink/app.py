@@ -298,6 +298,8 @@ class Backend:
             benches = [j for j in js if j.get("kind") == "bench"]
             base["bench"] = benches[-1] if benches else None
             base["mac_worker"] = {"current": self.worker.current, "gpu": self.worker.gpu, "error": self.worker.last_error}
+            launcher = os.path.join(os.path.dirname(config.APP_DIR), "launch.py")
+            base["mcp_cmd"] = 'claude mcp add --scope user renderlink -- "%s" "%s" mcp' % (sys.executable, launcher)
         else:
             pc = cfg.get("peer_code")
             w = self.worker
@@ -592,7 +594,7 @@ def spawn_background(role):
     config.ensure_dirs()
     log = open(os.path.join(config.LOGS, "background.log"), "a")
     py = sys.executable
-    kw = dict(stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(config.APP_DIR))
+    kw = dict(stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(config.APP_DIR))
     if config.IS_WIN:
         pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
         if os.path.exists(pyw):

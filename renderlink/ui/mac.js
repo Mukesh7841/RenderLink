@@ -516,6 +516,10 @@ function viewSettings(s) {
         <button class="btn primary sm ${s.update && s.update.staged ? "" : "hidden"}" id="installBtn" data-act="install-update">${icon("download")} Install now</button></div>
       <p class="help" style="margin-top:6px">New versions published on GitHub install automatically on this Mac and on every linked PC. Renders continue where they stopped.</p>
       <details id="logDetails" style="margin-top:12px"><summary>Activity log</summary><div class="log" id="logbox"></div></details></section>
+    <section class="card enter" aria-labelledby="sm-h"><div class="card-h"><div class="avatar accent">${icon("zap")}</div><h2 id="sm-h">Use with Claude Code</h2></div>
+      <p class="small text-2">Let Claude Code import a .blend, check the preview, start the render and hand you the MP4. Run this once in Terminal, then start a new Claude Code session:</p>
+      <div class="code-box" style="margin-top:10px"><code class="wrap-any" style="font-size:12px">${esc(s.mcp_cmd || "")}</code><button class="btn" data-act="copy" data-text="${esc(s.mcp_cmd || "")}">${icon("copy")} Copy</button></div>
+      <p class="help" style="margin-top:8px">${icon("lock", "sm")} Claude works only on this Mac and can never link or remove devices; that stays with you.</p></section>
     <section class="card enter" aria-labelledby="sq-h" style="border-color:rgba(248,113,113,.25)"><div class="card-h"><h2 id="sq-h">Quit</h2></div>
       <div class="row wrap"><p class="small text-2" style="flex:1;min-width:240px">Closing the window keeps RenderLink running in the background. Quit stops it completely.</p><button class="btn danger" data-act="quit">${icon("power")} Quit RenderLink</button></div></section>`;
 }

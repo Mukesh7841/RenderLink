@@ -5,6 +5,7 @@ app it installs an update that the background engine downloaded into update/stag
 previous version in update/previous/ so a broken update can be rolled back by hand.
 
     python launch.py mac|worker [--background]
+    python launch.py mcp          (RenderLink tools for Claude Code, stdio)
 """
 import hashlib
 import os
@@ -90,6 +91,11 @@ def ensure_requirements():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["mcp"]:            # Claude Code's RenderLink tools; the engine installs updates
+        sys.path.insert(0, ROOT)
+        from renderlink.mcp_server import main as mcp_main
+        mcp_main()
+        sys.exit(0)
     try:
         apply_staged()
         ensure_requirements()
