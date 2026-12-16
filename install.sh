@@ -1,6 +1,7 @@
 #!/bin/bash
 # RenderLink - one-step Mac setup. Nothing else to install first (no Homebrew, no Python).
-#   curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash           (main Mac)
+#   curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash -s node   (extra Mac that renders)
 # Run again any time to repair. Settings and renders in ~/RenderLink are kept.
 set -euo pipefail
 REPO="Mukesh7841/RenderLink"
@@ -9,7 +10,11 @@ PY_VER="3.12.16+20261215"
 DEST="$HOME/Library/Application Support/RenderLink/app"
 DATA="$HOME/RenderLink"
 BIN="$DATA/bin"
-APP="$HOME/Applications/RenderLink.app"
+case "${1:-mac}" in
+  node|worker) ROLE=worker; APPNAME="RenderLink Node"; BUNDLE=com.renderlink.node; PORT=47822 ;;
+  *)           ROLE=mac;    APPNAME="RenderLink";      BUNDLE=com.renderlink.mac;  PORT=47821 ;;
+esac
+APP="$HOME/Applications/$APPNAME.app"
 SRC=""; [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ] && SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
@@ -17,12 +22,19 @@ step() { printf "\n\033[1;36m==\033[0m %s\n" "$1"; }
 fetch() { curl -fL --retry 3 --progress-bar -o "$2" "$1"; }
 case "$(uname -m)" in arm64) ARCH=arm64; PYA=aarch64; FFA=arm64 ;; *) ARCH=amd64; PYA=x86_64; FFA=x64 ;; esac
 
-printf "\033[1mRenderLink setup\033[0m  (takes 1-3 minutes)\n"
+printf "\033[1m%s setup\033[0m  (takes 1-3 minutes)\n" "$APPNAME"
+# one Mac is either the main Mac or a render node, never both (they share ~/RenderLink)
+OLDROLE=$(sed -n 's/.*"role": *"\([a-z]*\)".*/\1/p' "$DATA/config.json" 2>/dev/null | head -1 || true)
+if [ -n "$OLDROLE" ] && [ "$OLDROLE" != "$ROLE" ]; then
+  if [ "$OLDROLE" = mac ]; then echo "This Mac is already your main RenderLink Mac. A render node goes on a different Mac."
+  else echo "This Mac is already set up as a render node. To make it the main Mac, delete $DATA/config.json first."; fi
+  exit 1
+fi
 mkdir -p "$DEST" "$BIN"
 
 # stop a running copy so its files can be replaced
-curl -s -m 3 -X POST http://127.0.0.1:47821/api/quit -d '{}' >/dev/null 2>&1 && sleep 3 || true
-pkill -f "launch.py mac" 2>/dev/null || true; pkill -f "renderlink mac" 2>/dev/null || true; sleep 1
+curl -s -m 3 -X POST "http://127.0.0.1:$PORT/api/quit" -d '{}' >/dev/null 2>&1 && sleep 3 || true
+pkill -f "launch.py $ROLE" 2>/dev/null || true; pkill -f "renderlink $ROLE" 2>/dev/null || true; sleep 1
 
 step "App"
 if [ -n "$SRC" ] && [ -f "$SRC/renderlink/__init__.py" ]; then
@@ -56,7 +68,7 @@ if [ ! -x "$BIN/syncthing" ]; then
 fi
 
 step "ffmpeg (makes the MP4)"
-if [ ! -x "$BIN/ffmpeg" ] && ! command -v ffmpeg >/dev/null; then
+if [ "$ROLE" = mac ] && [ ! -x "$BIN/ffmpeg" ] && ! command -v ffmpeg >/dev/null; then
   fetch "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-$FFA.gz" "$TMP/ff.gz"
   gunzip -c "$TMP/ff.gz" > "$BIN/ffmpeg" && chmod +x "$BIN/ffmpeg"
 fi
@@ -66,16 +78,16 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cat > "$APP/Contents/MacOS/RenderLink" <<EOF
 #!/bin/bash
 cd "$DEST"
-exec "$PY" "$DEST/launch.py" mac
+exec "$PY" "$DEST/launch.py" $ROLE
 EOF
 chmod +x "$APP/Contents/MacOS/RenderLink"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>RenderLink</string>
-<key>CFBundleDisplayName</key><string>RenderLink</string>
-<key>CFBundleIdentifier</key><string>com.renderlink.mac</string>
+<key>CFBundleName</key><string>$APPNAME</string>
+<key>CFBundleDisplayName</key><string>$APPNAME</string>
+<key>CFBundleIdentifier</key><string>$BUNDLE</string>
 <key>CFBundleExecutable</key><string>RenderLink</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -86,5 +98,6 @@ EOF
 [ -f "$DEST/renderlink/ui/icon.icns" ] && cp "$DEST/renderlink/ui/icon.icns" "$APP/Contents/Resources/icon.icns"
 [ -x /Applications/Blender.app/Contents/MacOS/Blender ] || echo "Note: Blender is not in Applications. Pick it later in Settings."
 
-printf "\n\033[1;32mDone.\033[0m RenderLink is opening. Next time open it from Spotlight. Updates install by themselves.\n"
+printf "\n\033[1;32mDone.\033[0m %s is opening. Next time open it from Spotlight. Updates install by themselves.\n" "$APPNAME"
+[ "$ROLE" = worker ] && printf "Paste the connect code from the main Mac into the window that opens.\n"
 open "$APP" || true

@@ -313,8 +313,8 @@ class Coordinator(threading.Thread):
                 a["chunks"].append(cid)
                 pending.append(cid)
                 changed = True
-            # tail: Mac idle and nothing free -> help with the end of a remote chunk
-            if w["local"] and not pending and not free and not [e for e in a.get("extra", []) if
+            # tail: any idle device and nothing free -> take the back half of someone else's unfinished chunk
+            if not pending and not free and not [e for e in a.get("extra", []) if
                                                                  any(jobs.key(e["part"], f) not in rendered for f in e["frames"])]:
                 for ow, oa in assigns.items():
                     if ow == wid:
@@ -419,25 +419,29 @@ class Coordinator(threading.Thread):
                         "name": next((w["name"] for w in workers if (w["id"] or w["short"]) == wid), wid),
                         "errors": [e["msg"] for e in s.get("errors", [])[-2:]]}
         mac = res.get("mac", {})
-        remote = [r for k, r in res.items() if k != "mac"]
+        remote = {k: r for k, r in res.items() if k != "mac"}
+        done = {k: r for k, r in remote.items() if r.get("avg") and r["frames"] == n}
+        waiting = [k for k, r in remote.items() if k not in done and not r.get("errors")]
         verdict = None
-        if mac.get("avg") and remote and remote[0].get("avg") and mac["frames"] == n and remote[0]["frames"] == n:
-            ratio = mac["avg"] / remote[0]["avg"]
+        if mac.get("avg") and mac["frames"] == n and done and not waiting:
+            speeds = {k: round(mac["avg"] / r["avg"], 2) for k, r in done.items()}
+            ratio = sum(speeds.values())          # all render devices together, in "Macs"
             combined = ratio + 1
+            who = "The render PC is" if len(done) == 1 else "Your %d render devices together are" % len(done)
             if ratio >= 3.5:
-                verdict = "The render PC is %.1fx faster than the Mac. It can hit the 1-hour target on its own." % ratio
+                verdict = "%s %.1fx faster than the Mac. That hits the 1-hour target on its own." % (who, ratio)
             elif combined >= 3.5 or ratio >= 2.5:
-                verdict = "The render PC is %.1fx faster than the Mac. Together they get close to the 1-hour target." % ratio
+                verdict = "%s %.1fx faster than the Mac. With the Mac helping, you get close to the 1-hour target." % (who, ratio)
             else:
-                verdict = "The render PC is only %.1fx faster than the Mac. The 1-hour target is unlikely." % ratio
+                verdict = "%s only %.1fx faster than the Mac. The 1-hour target is unlikely; link another device." % (who, ratio)
             if ctl.get("state") == "running":
                 jobs.set_control(jid, state="done")
                 self.event(jid, st, "bench", "Speed test finished", verdict)
-            st["bench"] = {"ratio": round(ratio, 2), "verdict": verdict}
+            st["bench"] = {"ratio": round(ratio, 2), "speeds": speeds, "verdict": verdict}
             self.save_state(jid, st)
         with self.lock:
             self.snapshot[jid] = {"id": jid, "name": job["name"], "kind": "bench", "state": ctl.get("state"),
-                                  "results": res, "frames": c["end"] - c["start"] + 1, "ratio": (st.get("bench") or {}).get("ratio"), "verdict": verdict or (st.get("bench") or {}).get("verdict"),
+                                  "results": res, "frames": c["end"] - c["start"] + 1, "ratio": (st.get("bench") or {}).get("ratio"), "speeds": (st.get("bench") or {}).get("speeds") or {}, "verdict": verdict or (st.get("bench") or {}).get("verdict"),
                                   "created": job["created"]}
 
     # ---------- user actions ----------

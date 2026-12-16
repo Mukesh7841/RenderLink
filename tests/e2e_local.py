@@ -1,5 +1,5 @@
-"""End-to-end without Syncthing: Mac worker + simulated PC worker share folders directly.
-usage: RENDERLINK_HOME=... python tests/e2e_local.py file.blend [file2.blend ...]"""
+"""End-to-end without Syncthing: Mac worker + simulated render devices share folders directly.
+usage: RENDERLINK_HOME=... [SIMS=3] [BENCH=1] python tests/e2e_local.py file.blend [file2.blend ...]"""
 import os, sys, time, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from renderlink import config, jobs
@@ -14,12 +14,30 @@ dr = jobs.create_draft(files, config.load(), lambda m, f=None: print("  >", m))
 d = dr.load(); assert d["state"] == "packed", d["errors"]
 assert jobs.test_render(dr, d["default_tests"], config.load())
 print("tests:", {k: v.get("secs") for k, v in dr.load()["tests"].items()}, "gpu", dr.load().get("gpu"))
-sim = os.path.join(config.PEERS, "pcsim")
-pc = Worker("pc-sim", "Sim PC", config.SYNC_JOBS, os.path.join(sim, "prev"), os.path.join(sim, "frames"), config.load, log=log)
+assert os.environ.get("RENDERLINK_HOME"), "set RENDERLINK_HOME to a temp folder"
+SIMS = int(os.environ.get("SIMS", 1))
+peers = [{"short": "pcsim%d" % i, "name": "Sim PC %d" % i, "connected": True} for i in range(SIMS)]
+pcs = [Worker("pc-sim%d" % i, p["name"], config.SYNC_JOBS, os.path.join(config.PEERS, p["short"], "prev"),
+              os.path.join(config.PEERS, p["short"], "frames"), config.load, log=log) for i, p in enumerate(peers)]
 mac = Worker("mac", "Mac", config.SYNC_JOBS, os.path.join(config.LOCAL_OUT, "prev"), os.path.join(config.LOCAL_OUT, "frames"), config.load, local=True, log=log)
-co = Coordinator(config.load, lambda: [{"short": "pcsim", "name": "Sim PC", "connected": True}], log=log,
+co = Coordinator(config.load, lambda: peers, log=log,
                  on_event=lambda e: print("  EVENT", e["title"], "|", e["msg"]))
-pc.start(); mac.start(); time.sleep(1); co.start()
+for w in pcs + [mac]:
+    w.start()
+time.sleep(1); co.start()
+if os.environ.get("BENCH"):
+    p0 = d["parts"][0]
+    n = min(10, p0["frame_end"] - p0["frame_start"] + 1)
+    job = jobs.publish(dr, "bench", bench_frames=[jobs.key(0, f) for f in range(p0["frame_start"], p0["frame_start"] + n)])
+    t0 = time.time()
+    while time.time() - t0 < 600:
+        s = co.get(job["id"])
+        if s and s.get("verdict"):
+            print("BENCH", s["ratio"], s["speeds"], "|", s["verdict"]); break
+        time.sleep(1)
+    else:
+        print("BENCH TIMEOUT", co.get(job["id"]))
+    sys.exit(0)
 job = jobs.publish(dr, "render")
 t0 = time.time(); last = None
 while time.time() - t0 < 900:

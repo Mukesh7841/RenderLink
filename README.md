@@ -1,6 +1,6 @@
 # RenderLink
 
-Render Blender files on a friend's faster PC (and your Mac at the same time) with one button. The finished MP4 comes back to the Mac by itself.
+Render Blender files on friends' faster PCs and spare Macs (and your own Mac at the same time) with one button. Link as many devices as you like; each one takes work at its own speed. The finished MP4 comes back to the Mac by itself.
 
 - No server, no cloud: files go straight between the two computers through [Syncthing](https://syncthing.net) (encrypted, works across different homes and networks).
 - Every frame is its own file, so a power cut or a closed laptop never loses work. The render continues where it stopped.
@@ -13,21 +13,29 @@ If Windows says *"Windows protected your PC"*, press **More info** → **Run any
 A window asks where to put RenderLink (it suggests the **D:** drive). Pick a drive or folder and press OK; that's all, RenderLink opens by itself.
 App, settings and renders all stay in that one `RenderLink` folder. To move it to another drive later, run the setup again and pick the new place: settings and the link to the Mac move along, and the old folder is removed.
 
-**Mac:** open **Terminal**, paste this line and press Return:
+**Main Mac (the one you work on):** open **Terminal**, paste this line and press Return:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash
 ```
 
+**Extra Mac that only renders (a friend's MacBook, a spare Mac at home):** same thing, with `-s node` at the end:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash -s node
+```
+
+This installs *RenderLink Node*. A Mac is either the main Mac or a node, never both.
+
 Setup takes 1-3 minutes and brings everything it needs (its own Python, Syncthing, ffmpeg).
 Run it again any time to repair; settings and renders are kept.
 
-The only other thing: both computers need the **same Blender version** from blender.org.
+The only other thing: every computer needs the **same Blender version** (same major.minor, e.g. 5.3) from blender.org.
 
-## Linking the two computers
+## Linking a render device (repeat for each one)
 
-1. On the Mac, open RenderLink, go to **Devices** and press **Copy** next to the connect code. Send it to your friend.
-2. On the PC, paste the code and press **Link PC**.
+1. On the Mac, open RenderLink, go to **Devices** and press **Copy** next to the connect code. Send it to your friend (Devices also has *Windows link* and *Mac command* buttons for the setup).
+2. On the render device, paste the code and press **Link PC** / **Link Mac**.
 3. On the Mac, the Devices page shows "… wants to connect". Press **Allow**. Both sides now say *Connected*.
 
 ## Rendering

@@ -318,7 +318,7 @@ class Backend:
                 "peer": {"code": pc, **(self.st.conn_info(pc) if pc else {"connected": False})},
                 "my_code": self.st.my_id, "paused": w.paused, "current": w.current, "gpu": w.gpu,
                 "error": w.last_error, "job": jobinfo, "rendered": w.total_rendered,
-                "autostart": autostart_enabled(),
+                "autostart": autostart_enabled(), "is_mac": config.IS_MAC,
             })
         return base
 

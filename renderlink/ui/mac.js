@@ -1,6 +1,7 @@
 /* RenderLink controller (Mac).
    Flow: Import .blend -> Check -> Preview on Mac -> Start render -> Live progress -> Video ready. */
 $("#mark").innerHTML = icon("logo");
+const MAC_NODE_CMD = "curl -fsSL https://raw.githubusercontent.com/Mukesh7841/RenderLink/main/install.sh | bash -s node";
 let audioPath = null;
 let hideJob = localStorage.getItem("rl-hide-job");
 let route = "render";
@@ -133,7 +134,7 @@ window.onAct = async (a, d, btn) => {
         act("install_update", {}, btn);
       return;
     case "quit":
-      if (await confirmBox("Quit RenderLink?", "A running render stops after the current frame and continues next time you open the app. The render PC gets no new work meanwhile.", "Quit", true)) {
+      if (await confirmBox("Quit RenderLink?", "A running render stops after the current frame and continues next time you open the app. Render devices get no new work meanwhile.", "Quit", true)) {
         await api("quit"); window.close();
       }
       return;
@@ -178,7 +179,7 @@ function viewEmpty(s) {
       <h2 id="drop-h" style="font-size:22px">Drop .blend files here</h2>
       <p>One file or a whole reel of scenes. Several files become one video, in name order.</p>
       <div class="row wrap" style="justify-content:center"><button class="btn primary lg" data-act="pick">${icon("file")} Choose files</button></div>
-      <p class="xs muted">Nothing goes to the render PC until you start the render.</p>
+      <p class="xs muted">Nothing goes to other devices until you start the render.</p>
     </section>
     <section class="card enter"><div class="how">
       <div class="s"><span class="n">1</span><div><b>Check</b><span>Blender version, camera, frame range, missing textures and output settings.</span></div></div>
@@ -267,8 +268,8 @@ function viewDraft(d, t, s) {
   const right = `<section class="card enter" aria-labelledby="go-h" style="border-color:var(--accent-line)"><div class="card-h"><h2 id="go-h">Render</h2></div>
     <dl class="kv">
       <dt>Mac alone</dt><dd>${est ? "≈ " + fmtDur(est) : `<span class="muted" style="font-weight:500">after preview</span>`}</dd>
-      <dt>With render PC</dt><dd>${est && ratio ? "≈ " + fmtDur(est / (1 + ratio)) : `<span class="muted" style="font-weight:500">${ratio ? "after preview" : "run a speed test"}</span>`}</dd>
-      <dt>Renders on</dt><dd>${s.settings.mac_renders ? '<span class="chip mac">Mac</span> ' : ""}${online.length ? online.map((p) => `<span class="chip pc">${esc(cleanName(p.name))}</span>`).join(" ") : `<span class="chip warn">PC offline</span>`}</dd>
+      <dt>With ${online.length > 1 ? "all devices" : "render PC"}</dt><dd>${est && ratio ? "≈ " + fmtDur(est / (1 + ratio)) : `<span class="muted" style="font-weight:500">${ratio ? "after preview" : "run a speed test"}</span>`}</dd>
+      <dt>Renders on</dt><dd>${s.settings.mac_renders ? '<span class="chip mac">Mac</span> ' : ""}${online.length ? online.map((p) => `<span class="chip pc">${esc(cleanName(p.name))}</span>`).join(" ") : `<span class="chip warn">No device online</span>`}</dd>
     </dl>
     <div class="divider"></div>
     <div class="row wrap" style="justify-content:space-between">
@@ -277,7 +278,7 @@ function viewDraft(d, t, s) {
       : `<button class="btn ghost sm" data-act="audio">${icon("music")} Add audio</button>`}
     </div>
     <button class="btn primary lg block" style="margin-top:16px" data-act="render" ${t.running ? "disabled" : ""}>${icon("play")} Start render</button>
-    <p class="help" style="margin-top:10px">${done.length < keys.length ? "Preview frames are still rendering. You can start anyway." : "Nothing is sent to the render PC until you press this."}</p></section>`;
+    <p class="help" style="margin-top:10px">${done.length < keys.length ? "Preview frames are still rendering. You can start anyway." : "Nothing is sent to other devices until you press this."}</p></section>`;
 
   return h + `<div class="grid two"><div class="stack lg">${left}</div><div class="stack lg">${right}${checksCard}${sceneCard}</div></div>`;
 }
@@ -396,7 +397,7 @@ function viewJob(j, t, s) {
       <div class="frames sm ${portrait ? "portrait" : ""}" style="--ar:${ar}">${j.recent.map((r) => `<button class="thumb" data-zoom="${img(r.jpg)}" data-cap="Frame ${r.frame} · ${esc(who(r.worker, j))}" aria-label="View frame ${r.frame}"><img src="${img(r.jpg)}" alt="Frame ${r.frame}" loading="lazy"><span class="tag">${r.frame}</span><span class="tag r"><i class="swatch ${tone(r.worker)}"></i>${isMac(r.worker) ? "Mac" : "PC"}</span></button>`).join("")}</div></section>`;
   } else if (!complete) {
     const remote = Object.values(j.workers).some((w) => !w.local && w.usable);
-    left += `<section class="card"><div class="empty"><div class="avatar">${SPIN}</div><b>Waiting for the first frame</b><span class="small">${remote ? "The render PC is receiving the scene file." : "The render PC starts as soon as it comes online. The Mac is working meanwhile."}</span></div></section>`;
+    left += `<section class="card"><div class="empty"><div class="avatar">${SPIN}</div><b>Waiting for the first frame</b><span class="small">${remote ? "The render devices are receiving the scene file." : "Render devices start as soon as they come online. The Mac is working meanwhile."}</span></div></section>`;
   }
 
   // right column
@@ -421,7 +422,7 @@ function viewDevices(s) {
   const g = (s.draft && s.draft.gpu) || s.mac_worker.gpu || {};
   let h = `<div class="page-head"><div class="t"><div class="eyebrow">${icon("monitor", "sm")} Devices</div><h1>Machines</h1><p class="sub">This Mac controls the render and can render too. Render PCs link once with a code and then work on their own.</p></div></div>`;
   for (const p of s.pending || []) {
-    h += `<section class="request enter" aria-labelledby="rq-${esc(p.short)}"><div class="row"><div class="avatar accent">${icon("monitor")}</div><div style="flex:1;min-width:0"><h2 id="rq-${esc(p.short)}" style="font-size:16px">${esc(cleanName(p.name))} wants to connect</h2><p class="small text-2">${p.address ? "From " + esc(p.address) + " · " : ""}Only allow a PC you sent the code to.</p></div></div>
+    h += `<section class="request enter" aria-labelledby="rq-${esc(p.short)}"><div class="row"><div class="avatar accent">${icon("monitor")}</div><div style="flex:1;min-width:0"><h2 id="rq-${esc(p.short)}" style="font-size:16px">${esc(cleanName(p.name))} wants to connect</h2><p class="small text-2">${p.address ? "From " + esc(p.address) + " · " : ""}Only allow a device you sent the code to.</p></div></div>
       <div class="row"><button class="btn primary" data-act="allow" data-id="${esc(p.id)}" data-name="${esc(p.name)}">${icon("check")} Allow</button><button class="btn ghost" data-act="deny" data-id="${esc(p.id)}">Decline</button></div></section>`;
   }
   if (s.st.state !== "running") h += `<div class="note ${s.st.state === "missing" ? "err" : "info"}">${s.st.state === "missing" ? icon("alertCircle") : SPIN}<div>${esc(s.st.error || "Starting the connection engine…")}</div></div>`;
@@ -445,13 +446,14 @@ function viewDevices(s) {
   }
   h += `</div>`;
 
-  h += `<section class="card enter" aria-labelledby="add-h"><div class="card-h"><div class="avatar accent">${icon("plus")}</div><h2 id="add-h">${(s.peers || []).length ? "Link another PC" : "Link a render PC"}</h2></div>
+  h += `<section class="card enter" aria-labelledby="add-h"><div class="card-h"><div class="avatar accent">${icon("plus")}</div><h2 id="add-h">${(s.peers || []).length ? "Link another device" : "Link a render device"}</h2></div>
     <div class="how" style="margin-bottom:20px">
-      <div class="s"><span class="n">1</span><div><b>Install</b><span>Send your friend this setup link. They download it and double-click it: <span class="mono" style="font-weight:500;overflow-wrap:anywhere">github.com/Mukesh7841/RenderLink/releases/latest/download/RenderLink-Setup.bat</span> <button class="btn sm ghost" data-act="copy" data-text="https://github.com/Mukesh7841/RenderLink/releases/latest/download/RenderLink-Setup.bat">${icon("copy")} Copy link</button></span></div></div>
+      <div class="s"><span class="n">1</span><div><b>Install</b><span>Copy the setup for their computer and send it. Windows: they download the file and double-click it. Mac: they paste the command into Terminal.</span>
+        <span class="row wrap" style="margin-top:8px;gap:8px"><button class="btn sm" data-act="copy" data-text="https://github.com/Mukesh7841/RenderLink/releases/latest/download/RenderLink-Setup.bat">${icon("copy")} Windows link</button><button class="btn sm" data-act="copy" data-text="${esc(MAC_NODE_CMD)}">${icon("copy")} Mac command</button></span></div></div>
       <div class="s"><span class="n">2</span><div><b>Send the code</b><span>Copy the code below and send it on WhatsApp.</span></div></div>
       <div class="s"><span class="n">3</span><div><b>Allow</b><span>They paste it; a request appears here. Press Allow.</span></div></div></div>
     ${s.code ? `<label class="label" for="codeBox">Connect code</label><div class="code-box" style="margin-top:6px"><code id="codeBox">${esc(s.code)}</code><button class="btn" data-act="copy">${icon("copy")} Copy</button></div>
-      <p class="help" style="margin-top:8px">${icon("lock", "sm")} Works across different networks. Files travel encrypted, straight between the two machines. No PC can join without your Allow.</p>` : `<div class="note info">${SPIN}<div>Generating the code…</div></div>`}</section>`;
+      <p class="help" style="margin-top:8px">${icon("lock", "sm")} Works across different networks. Files travel encrypted, straight between the two machines. No device can join without your Allow.</p>` : `<div class="note info">${SPIN}<div>Generating the code…</div></div>`}</section>`;
   return h;
 }
 
@@ -459,8 +461,8 @@ function viewDevices(s) {
 function viewSpeed(s) {
   const b = s.bench;
   const packed = s.draft && s.draft.state === "packed";
-  let h = `<div class="page-head"><div class="t"><div class="eyebrow">${icon("gauge", "sm")} Speed test</div><h1>How much faster is the render PC?</h1>
-      <p class="sub">Both machines render the same 10 frames of your current scene. To finish a 3.5-hour render in about an hour, the PC needs to be about 3.5× faster on its own, or 2.5× if both render.</p></div>
+  let h = `<div class="page-head"><div class="t"><div class="eyebrow">${icon("gauge", "sm")} Speed test</div><h1>How fast are your render devices?</h1>
+      <p class="sub">Every linked device and the Mac render the same 10 frames of your current scene. To finish a 3.5-hour render in about an hour, the render devices together need to be about 3.5× the Mac, or 2.5× with the Mac helping.</p></div>
     ${headActions(`<button class="btn primary" data-act="bench" ${!packed || s.task.running ? "disabled" : ""}>${icon("zap")} Run speed test</button>`)}</div>`;
   if (!packed) h += `<div class="note info">${icon("info")}<div>Import a .blend on the <a href="#/render">Render</a> page first. The test uses its frames.</div></div>`;
   if (s.task.running && s.task.kind === "bench") h += `<section class="card">${taskBar(s.task, false)}</section>`;
@@ -469,11 +471,11 @@ function viewSpeed(s) {
   const max = Math.max(...rs.map(([, r]) => r.avg || 0), 0.001);
   h += `<section class="card enter" aria-labelledby="br-h"><div class="card-h"><h2 id="br-h">Seconds per frame</h2><span class="muted small">${esc(b.name)} · ${ago(b.created, s.now)}</span>${b.state === "running" ? `<span class="chip accent live"><span class="dot"></span>Running</span>` : ""}</div>
     <p class="card-sub">Shorter bar is faster.</p><div class="stack lg">${rs.map(([id, r]) => `<div class="bench-bar"><span class="row" style="min-width:0"><i class="swatch ${tone(id)}"></i><b class="wrap-any">${esc(isMac(id) ? "Mac" : cleanName(r.name))}</b></span>
-      <div class="track" role="img" aria-label="${r.avg ? r.avg + " seconds per frame" : "running"}"><i style="width:${r.avg ? (r.avg / max) * 100 : 0}%;background:var(--${tone(id)})"></i></div><span class="num small" style="text-align:right">${r.avg ? r.avg + " s" : `${r.frames}/${r.of}`}</span></div>
+      <div class="track" role="img" aria-label="${r.avg ? r.avg + " seconds per frame" : "running"}"><i style="width:${r.avg ? (r.avg / max) * 100 : 0}%;background:var(--${tone(id)})"></i></div><span class="num small" style="text-align:right">${r.avg ? r.avg + " s" + ((b.speeds || {})[id] ? ` · ${b.speeds[id].toFixed(1)}×` : "") : `${r.frames}/${r.of}`}</span></div>
       ${(r.errors || []).map((e) => `<div class="err-text">${esc(e)}</div>`).join("")}`).join("") || `<p class="small muted">Waiting for the first frames…</p>`}</div></section>`;
   if (b.verdict) {
     const good = b.ratio >= 3.5, near = !good && (b.ratio + 1 >= 3.5 || b.ratio >= 2.5);
-    h += `<section class="verdict enter" style="border-color:${good ? "rgba(52,211,153,.35)" : near ? "rgba(251,191,36,.35)" : "rgba(248,113,113,.35)"}"><div class="x" style="color:var(--${good ? "success" : near ? "warning" : "danger"})">${b.ratio ? b.ratio.toFixed(1) + "×" : ""}</div><div><b>${good ? "Fast enough on its own" : near ? "Close, with both machines" : "Not fast enough"}</b><p class="small text-2" style="margin-top:2px">${esc(b.verdict)}</p></div></section>`;
+    h += `<section class="verdict enter" style="border-color:${good ? "rgba(52,211,153,.35)" : near ? "rgba(251,191,36,.35)" : "rgba(248,113,113,.35)"}"><div class="x" style="color:var(--${good ? "success" : near ? "warning" : "danger"})">${b.ratio ? b.ratio.toFixed(1) + "×" : ""}</div><div><b>${good ? "Fast enough on its own" : near ? "Close, with the Mac helping" : "Not fast enough"}</b><p class="small text-2" style="margin-top:2px">${esc(b.verdict)}</p></div></section>`;
   }
   return h;
 }
@@ -538,7 +540,7 @@ function renderNav(s) {
   const peers = s.peers || [];
   patch($("#nodes"), `<div class="node-mini"><div class="avatar mac" style="width:32px;height:32px;border-radius:9px">${icon("laptop", "sm")}</div><div class="who"><b>This Mac</b><span>${mw && mw.frame != null ? "Frame " + mw.frame : s.settings.mac_renders ? "Ready" : "Coordinating"}</span></div><span class="swatch" style="background:var(--success);border-radius:50%;width:8px;height:8px" aria-hidden="true"></span></div>` +
     (peers.length ? peers.map((p) => { const [tn, txt] = peerStatus(p); return `<a class="node-mini" href="#/devices" style="text-decoration:none;color:inherit"><div class="avatar pc" style="width:32px;height:32px;border-radius:9px">${icon("monitor", "sm")}</div><div class="who"><b>${esc(cleanName(p.name))}</b><span>${p.worker.current && p.worker.current.frame != null && tn === "pc" ? "Frame " + p.worker.current.frame : txt}</span></div><span class="swatch" style="background:var(--${tn === "pc" ? "pc" : tn === "ok" ? "success" : tn === "warn" ? "warning" : "danger"});border-radius:50%;width:8px;height:8px" aria-hidden="true"></span></a>`; }).join("")
-      : `<a class="node-mini" href="#/devices" style="text-decoration:none;color:inherit"><div class="avatar" style="width:32px;height:32px;border-radius:9px">${icon("plus", "sm")}</div><div class="who"><b>No render PC</b><span>Link one</span></div></a>`));
+      : `<a class="node-mini" href="#/devices" style="text-decoration:none;color:inherit"><div class="avatar" style="width:32px;height:32px;border-radius:9px">${icon("plus", "sm")}</div><div class="who"><b>No render device</b><span>Link one</span></div></a>`));
 }
 
 window.render = (s) => {
