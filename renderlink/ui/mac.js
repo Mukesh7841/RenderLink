@@ -287,19 +287,22 @@ function viewDraft(d, t, s) {
 function deviceCard(wid, w, j) {
   const cur = w.current && w.current.frame != null ? w.current.frame : null;
   let st;
-  if (!w.alive) st = `<span class="chip bad"><span class="dot"></span>Offline</span>`;
+  if (!w.alive) st = `<span class="chip bad"><span class="dot"></span>${w.connected === false ? "Offline" : "Not responding"}</span>`;
   else if (w.version_ok === false) st = `<span class="chip bad">Version mismatch</span>`;
   else if (w.paused) st = `<span class="chip warn"><span class="dot"></span>Paused</span>`;
+  else if (w.stale && j.state === "running") st = `<span class="chip ${tone(wid)} live" title="Still connected. Waiting for its latest update."><span class="dot"></span>Rendering · ${ago(w.age)}</span>`;
   else if (cur != null && j.state === "running") st = `<span class="chip ${tone(wid)} live"><span class="dot"></span>Frame ${cur}</span>`;
-  else st = `<span class="chip"><span class="dot"></span>Idle</span>`;
+  else st = `<span class="chip"><span class="dot"></span>${w.current && w.current.waiting && j.state === "running" ? esc(w.current.waiting) : "Idle"}</span>`;
+  const transit = !isMac(wid) && w.frames > (w.received || 0) ? `<p class="small text-2" style="margin-top:6px">${fmtInt(w.frames - (w.received || 0))} rendered frames on the way to this Mac</p>` : "";
   const sum = Object.values(j.workers).reduce((a, x) => a + (x.frames || 0), 0);
   const share = sum ? Math.round((w.frames / sum) * 100) : 0;
   return `<div class="device ${tone(wid)}">
     <div class="top"><div class="avatar ${tone(wid)}">${icon(isMac(wid) ? "laptop" : "monitor")}</div>
       <div class="grow"><b>${esc(isMac(wid) ? "This Mac" : cleanName(w.name))}</b><span>${esc(w.gpu && w.gpu.backend ? w.gpu.backend + (w.gpu.gpus && w.gpu.gpus[0] ? " · " + w.gpu.gpus[0] : "") : isMac(wid) ? "Mac" : "Render PC")}</span></div>${st}</div>
-    <div class="nums"><div><div class="k">Frames</div><div class="v">${fmtInt(w.frames)}</div></div><div><div class="k">Per frame</div><div class="v">${w.avg ? w.avg + "s" : "—"}</div></div><div><div class="k">Share</div><div class="v">${share}%</div></div></div>
+    <div class="nums"><div><div class="k">Frames</div><div class="v">${fmtInt(w.frames)}</div></div><div><div class="k">Per frame</div><div class="v">${w.avg ? w.avg + "s" : "—"}</div></div><div><div class="k">Share</div><div class="v">${share}%</div></div></div>${transit}
   </div>`;
 }
+function ago(sec) { sec = Math.max(0, Math.round(sec || 0)); return sec < 90 ? `${sec}s ago` : `${Math.round(sec / 60)} min ago`; }
 function frameMap(j) {
   const cm = j.chunk_map || [];
   if (!cm.length) return "";
@@ -412,9 +415,10 @@ function viewJob(j, t, s) {
 function peerStatus(p) {
   const w = p.worker;
   if (!p.connected) return ["bad", "Offline"];
-  if (!w.alive) return ["warn", "App closed"];
+  if (!w.alive) return ["warn", "Not responding"];
   if (w.version_match === false) return ["bad", "Version mismatch"];
   if (w.paused) return ["warn", "Paused"];
+  if (w.stale) return ["pc", "Rendering · update " + ago(w.age)];
   if (w.busy) return ["pc", "Rendering"];
   return ["ok", "Ready"];
 }

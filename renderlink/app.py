@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import updater
 from . import __version__, blender, config, jobs, notify, video
-from .coordinator import Coordinator
+from .coordinator import Coordinator, Liveness
 from .syncthing import Syncthing, short
 from .worker import Worker
 
@@ -258,13 +258,12 @@ class Backend:
         for p in cfg.get("peers", []):
             hp = os.path.join(config.PEERS, p["short"], "prev", "hello.json")
             h = jobs.read_json(hp, {}) or {}
-            try:
-                age = time.time() - os.path.getmtime(hp)
-            except OSError:
-                age = None
             info = self.st.conn_info(p["id"])
+            age = self.coord.live.age(p["short"], h, hp)
+            alive, stale = Liveness.judge(age, info["connected"], h)
             out.append({"id": p["id"], "short": p["short"], "name": h.get("name") or p["name"], **info,
-                        "worker": {"alive": age is not None and age < 45, "age": age, "paused": h.get("paused"),
+                        "worker": {"alive": alive, "stale": stale, "age": round(age) if age < 1e6 else None,
+                                   "paused": h.get("paused"),
                                    "blender": h.get("blender"), "gpu": h.get("gpu"), "busy": h.get("busy"),
                                    "current": h.get("current"), "os": h.get("os"), "error": h.get("error"), "app": h.get("app"),
                                    "version_match": (blender.major_minor(h.get("blender")) == blender.major_minor(myver))

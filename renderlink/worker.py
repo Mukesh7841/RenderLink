@@ -11,7 +11,8 @@ import time
 from . import __version__
 from . import blender, config, imaging, jobs, render
 
-HEARTBEAT = 5
+HEARTBEAT = 15      # keep-alive write when nothing changed
+MIN_GAP = 3         # never rewrite hello.json faster than this (file sync trips over files that change mid-transfer)
 
 
 class Worker(threading.Thread):
@@ -38,6 +39,7 @@ class Worker(threading.Thread):
         self.statuses = {}
         self.last_frame = None
         self._last_hello = 0
+        self._last_body = None
         self.total_rendered = 0
 
     # ----- public controls -----
@@ -57,18 +59,23 @@ class Worker(threading.Thread):
 
     # ----- heartbeat -----
     def hello(self, force=False):
-        if not force and time.time() - self._last_hello < HEARTBEAT:
+        t = time.time()
+        if not force and t - self._last_hello < MIN_GAP:
             return
-        self._last_hello = time.time()
         cfg = self.get_cfg()
         bv = blender.version(cfg.get("blender_path"))
-        self.seq += 1
-        jobs.write_json(os.path.join(self.prev_root, "hello.json"), {
+        body = {
             "worker_id": self.worker_id, "name": self.name_, "os": config.os_label(), "blender": bv,
-            "blender_ok": bool(bv), "gpu": self.gpu, "paused": self.paused, "enabled": self.enabled,
-            "busy": bool(self.current), "current": self.current, "error": self.last_error,
-            "seq": self.seq, "ts": time.time(), "rendered": self.total_rendered, "app": __version__,
-        })
+            "blender_ok": bool(bv), "gpu": dict(self.gpu or {}), "paused": self.paused, "enabled": self.enabled,
+            "busy": bool(self.current), "current": dict(self.current) if self.current else None, "error": self.last_error,
+            "rendered": self.total_rendered, "app": __version__,
+        }
+        if not force and body == self._last_body and t - self._last_hello < HEARTBEAT:
+            return          # nothing new: skip the write, the file sync stays quiet
+        self._last_hello = t
+        self._last_body = body
+        self.seq += 1
+        jobs.write_json(os.path.join(self.prev_root, "hello.json"), dict(body, seq=self.seq, ts=t))
 
     def status_path(self, job_id):
         return os.path.join(self.prev_root, job_id, "status.json")
@@ -99,11 +106,11 @@ class Worker(threading.Thread):
             try:
                 self.hello()
                 if self.paused or not self.enabled:
-                    time.sleep(1)
+                    self._stop.wait(2)
                     continue
                 work = self.find_work()
                 if not work:
-                    time.sleep(2)
+                    self._stop.wait(3)
                     continue
                 self.do_batch(*work)
             except Exception as e:  # keep the worker alive whatever happens

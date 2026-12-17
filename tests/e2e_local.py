@@ -39,11 +39,23 @@ if os.environ.get("BENCH"):
         print("BENCH TIMEOUT", co.get(job["id"]))
     sys.exit(0)
 job = jobs.publish(dr, "render")
+STALL = os.environ.get("STALL")
+stalled, saw_stale = False, False
+if STALL:   # sim0's heartbeat freezes mid-render (like a stuck file sync); it must keep its work
+    import renderlink.coordinator as C
+    C.ALIVE_S = 1.5
 t0 = time.time(); last = None
 while time.time() - t0 < 900:
     s = co.get(job["id"])
+    if STALL and not stalled and s and s["workers"].get("pc-sim0", {}).get("frames"):
+        pcs[0].hello = lambda force=False: None
+        stalled = True
+        print("  -- sim0 heartbeat frozen")
     if s:
-        line = (s["state"], s["rendered"], s["arrived"], s["total"], {k: v["frames"] for k, v in s["workers"].items()})
+        w0 = s["workers"].get("pc-sim0", {})
+        saw_stale = saw_stale or bool(w0.get("stale"))
+        line = (s["state"], s["rendered"], s["arrived"], s["total"],
+                {k: "%s%s" % (v["frames"], "*" if v.get("stale") else "") for k, v in s["workers"].items()})
         if line != last:
             print(" ", line); last = line
         if s.get("video") and s["state"] == "done":
@@ -55,3 +67,7 @@ s = co.get(job["id"])
 print("first:", json.dumps(s.get("first"))[:300])
 print("warnings:", s.get("warnings"), "errors:", s.get("errors"))
 print("took %.1fs" % (time.time() - t0))
+print("received:", {k: v.get("received") for k, v in s["workers"].items()})
+if STALL:
+    print("STALL saw_stale=%s sim0_frames=%s" % (saw_stale, s["workers"]["pc-sim0"]["frames"]))
+    assert saw_stale, "frozen device never shown as still rendering"

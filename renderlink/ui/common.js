@@ -270,5 +270,16 @@ async function poll(now) {
     $("#offline") && $("#offline").classList.remove("hidden");
   } finally { polling = false; }
 }
-setInterval(poll, 1000);
-window.addEventListener("load", () => poll(true));
+/* Poll fast only when it matters: 1 s while something runs and the window is visible,
+   3 s when idle, 10 s when the window is hidden or minimised. */
+let lastPoll = 0;
+function pollEvery() {
+  if (document.hidden) return 10000;
+  const s = S || {};
+  const active = (s.task && s.task.running) || (s.job && (s.role === "worker" || s.job.state === "running")) ||
+    (s.bench && s.bench.state === "running") || s.current || (s.mac_worker && s.mac_worker.current) || (s.pending || []).length;
+  return active ? 1000 : 3000;
+}
+setInterval(() => { if (Date.now() - lastPoll >= pollEvery() - 50) { lastPoll = Date.now(); poll(); } }, 500);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastPoll = Date.now(); poll(true); } });
+window.addEventListener("load", () => { lastPoll = Date.now(); poll(true); });

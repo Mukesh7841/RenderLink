@@ -6,9 +6,46 @@ import time
 from . import blender, config, imaging, jobs, notify, video
 
 LEAD = 2            # chunks queued per worker
-ALIVE_S = 45        # heartbeat freshness
-DEAD_S = 180        # after this, a silent worker's unfinished chunks go to others
+ALIVE_S = 60        # heartbeat freshness (workers write one at least every 15 s)
+BUSY_GRACE_S = 300  # a connected device that was rendering stays "rendering" this long without news
+DEAD_S = 420        # silent but still connected: after this its unfinished chunks go to others
+DEAD_OFFLINE_S = 120  # disconnected: its chunks go to others sooner
 PAUSED_GIVEUP_S = 120
+IDLE_TICK_S = 30    # finished / stopped jobs are re-checked this rarely
+
+
+class Liveness:
+    """When did we last hear from each device, measured on THIS Mac's clock.
+
+    A device's hello.json carries a counter that changes on every write. We note the local time it
+    changed, so a PC whose clock is off never looks dead, and file sync hiccups are judged by how
+    long we really waited.
+    """
+
+    def __init__(self):
+        self.seen = {}      # short -> (seq, ts, local_time)
+
+    def age(self, short, hello, path):
+        mark = (hello.get("seq"), hello.get("ts"))
+        t = now()
+        cur = self.seen.get(short)
+        if cur is None or cur[0] != mark:
+            if cur is None:
+                try:
+                    t = min(t, os.path.getmtime(path))   # first look: trust the file time, never the future
+                except OSError:
+                    t = 0 if not hello else t
+            self.seen[short] = cur = (mark, t)
+        return now() - cur[1]
+
+    @staticmethod
+    def judge(age, connected, hello, local=False):
+        """-> (alive, stale). stale = alive only because the device is connected and was rendering."""
+        if age < ALIVE_S:
+            return True, False
+        if not local and connected and hello.get("busy") and age < BUSY_GRACE_S:
+            return True, True
+        return False, False
 
 
 def now():
@@ -28,6 +65,8 @@ class Coordinator(threading.Thread):
         self.snapshot = {}          # job_id -> UI dict
         self.assembling = set()
         self.paused_since = {}
+        self.live = Liveness()
+        self.last_tick = {}
 
     def stop(self):
         self._stop.set()
@@ -79,13 +118,17 @@ class Coordinator(threading.Thread):
                 age = now() - os.path.getmtime(hp)
             except OSError:
                 age = 1e9
+            if ob["local"]:
+                age = age if hello else 1e9
+            else:
+                age = self.live.age(ob["short"], hello, hp)
             w = dict(ob)
             w["id"] = hello.get("worker_id") or ("mac" if ob["local"] else None)
             w["hello"] = hello
             if hello.get("name") and not ob["local"]:
                 w["name"] = hello["name"]          # the PC's own (current) name
             w["age"] = age
-            w["alive"] = age < ALIVE_S
+            w["alive"], w["stale"] = Liveness.judge(age, ob.get("connected"), hello, ob["local"])
             w["paused"] = bool(hello.get("paused"))
             vok = True
             if job and hello.get("blender"):
@@ -105,13 +148,23 @@ class Coordinator(threading.Thread):
     # ---------- main loop ----------
     def run(self):
         while not self._stop.is_set():
+            busy = False
             try:
                 for job in jobs.list_jobs():
+                    jid = job["id"]
+                    cstate = jobs.control(jid).get("state", "running")
+                    active = cstate == "running" or jid in self.assembling
+                    busy = busy or active
+                    snap = self.snapshot.get(jid)
+                    settled = snap and snap.get("state") == cstate and not snap.get("assembling")
+                    if not active and settled and now() - self.last_tick.get(jid, 0) < IDLE_TICK_S:
+                        continue        # finished jobs: nothing changes, don't re-read their frames every second
+                    self.last_tick[jid] = now()
                     self.tick(job)
             except Exception as e:
                 import traceback
                 self.log("coordinator error: %s\n%s" % (e, traceback.format_exc()))
-            self._stop.wait(1.5)
+            self._stop.wait(1.5 if busy else 4)
 
     def tick(self, job):
         jid = job["id"]
@@ -225,8 +278,12 @@ class Coordinator(threading.Thread):
             s = statuses.get(wid, {})
             fr = s.get("frames", {})
             secs = [v["secs"] for v in fr.values()][-20:]
-            per_worker[wid] = {"name": w["name"], "frames": len(fr), "avg": round(sum(secs) / len(secs), 1) if secs else None,
-                               "alive": w["alive"], "usable": w["usable"], "paused": w["paused"],
+            got = sum(1 for lst in pngs.values() if any(x[0] == wid for x in lst))
+            per_worker[wid] = {"name": w["name"], "frames": max(len(fr), got), "received": got,
+                               "avg": round(sum(secs) / len(secs), 1) if secs else None,
+                               "alive": w["alive"], "stale": w.get("stale"), "age": round(min(w["age"], 1e6)),
+                               "connected": True if w["local"] else bool(w.get("connected")),
+                               "usable": w["usable"], "paused": w["paused"],
                                "current": (w["hello"] or {}).get("current"), "local": w["local"],
                                "version_ok": w["version_ok"], "gpu": (w["hello"] or {}).get("gpu")}
 
@@ -288,7 +345,8 @@ class Coordinator(threading.Thread):
         # release chunks held by dead / long-paused workers
         for wid, a in assigns.items():
             w = byw.get(wid)
-            dead = (w is None or w["age"] > DEAD_S or not w["version_ok"] or
+            dead = (w is None or w["age"] > DEAD_S or (not w["local"] and not w.get("connected") and w["age"] > DEAD_OFFLINE_S)
+                    or not w["version_ok"] or
                     (w["paused"] and now() - self.paused_since.get(w["short"], now()) > PAUSED_GIVEUP_S) or
                     w.get("disabled"))
             if dead:

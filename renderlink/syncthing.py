@@ -19,6 +19,12 @@ import urllib.request
 
 from . import config
 
+# Applied to every RenderLink folder, new or old.
+#  pullerPauseS: after a failed pull (a heartbeat file changed while it was being copied) Syncthing
+#  waits 60 s and longer by default; during that time the Mac hears nothing from the device.
+#  rescanIntervalS: the file watcher sees changes at once; the full rescan is only a safety net.
+FOLDER_TUNING = {"fsWatcherEnabled": True, "fsWatcherDelayS": 1, "rescanIntervalS": 300, "pullerPauseS": 2}
+
 ID_RE = re.compile(r"^[A-Z2-7]{7}(-[A-Z2-7]{7}){7}$")
 NO_WINDOW = 0x08000000 if config.IS_WIN else 0
 
@@ -52,6 +58,7 @@ class Syncthing:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.cache = {"connections": {}, "pending": {}, "ts": 0, "folders": {}}
+        self._comp_ts = 0
 
     # ---------- process ----------
     def base_url(self):
@@ -107,12 +114,14 @@ class Syncthing:
                 except Exception as e:
                     self.error = "Syncthing setup: %s" % e
                     self.log(self.error)
-                while not self._stop.is_set() and self.alive():
+                fails = 0
+                while not self._stop.is_set() and fails < 3:
                     try:
                         self.refresh()
+                        fails = 0
                     except Exception:
-                        pass
-                    self._stop.wait(2)
+                        fails = 0 if self.alive() else fails + 1
+                    self._stop.wait(3)
             if self._stop.is_set():
                 break
             self.state = "error"
@@ -167,15 +176,16 @@ class Syncthing:
         if cur:
             have = {d["deviceID"] for d in cur.get("devices", [])}
             want = have | {d["deviceID"] for d in devs}
+            patch = {k: v for k, v in FOLDER_TUNING.items() if cur.get(k) != v}
             if want != have or cur.get("type") != ftype:
-                self.api("PATCH", "/rest/config/folders/" + fid,
-                         {"type": ftype, "devices": [{"deviceID": d} for d in sorted(want)]})
+                patch.update(type=ftype, devices=[{"deviceID": d} for d in sorted(want)])
+            if patch:
+                self.api("PATCH", "/rest/config/folders/" + fid, patch)
             return
-        self.api("PUT", "/rest/config/folders/" + fid, {
-            "id": fid, "label": label, "path": path, "type": ftype, "devices": devs,
-            "fsWatcherEnabled": True, "fsWatcherDelayS": 1, "rescanIntervalS": 60, "ignorePerms": True,
+        self.api("PUT", "/rest/config/folders/" + fid, dict(FOLDER_TUNING, **{
+            "id": fid, "label": label, "path": path, "type": ftype, "devices": devs, "ignorePerms": True,
             "order": "oldestFirst" if "frames" in fid else "newestFirst",
-        })
+        }))
 
     def add_device(self, dev_id, name):
         body = {"deviceID": dev_id, "name": name, "addresses": ["dynamic"], "autoAcceptFolders": False}
@@ -186,15 +196,20 @@ class Syncthing:
 
     def refresh(self):
         conns = self.api("GET", "/rest/system/connections").get("connections", {})
-        pend = self.api("GET", "/rest/cluster/pending/devices") or {}
-        comp = {}
-        cfg = config.load()
-        peers = cfg.get("peers", []) if self.role == "mac" else ([{"id": cfg["peer_code"]}] if cfg.get("peer_code") else [])
-        for p in peers:
-            try:
-                comp[p["id"]] = self.api("GET", "/rest/db/completion?device=" + p["id"], timeout=5)
-            except Exception:
-                pass
+        pend = (self.api("GET", "/rest/cluster/pending/devices") or {}) if self.role == "mac" else {}
+        comp = self.cache.get("completion") or {}
+        if time.time() - self._comp_ts > 15:      # completion is costly for Syncthing; it changes slowly
+            self._comp_ts = time.time()
+            comp = {}
+            cfg = config.load()
+            peers = cfg.get("peers", []) if self.role == "mac" else ([{"id": cfg["peer_code"]}] if cfg.get("peer_code") else [])
+            for p in peers:
+                if not (conns.get(p["id"]) or {}).get("connected"):
+                    continue
+                try:
+                    comp[p["id"]] = self.api("GET", "/rest/db/completion?device=" + p["id"], timeout=5)
+                except Exception:
+                    pass
         with self._lock:
             self.cache = {"connections": conns, "pending": pend, "completion": comp, "ts": time.time()}
 

@@ -100,7 +100,9 @@ def summary(s):
     for p in s.get("peers") or []:
         w = p.get("worker") or {}
         on = p.get("connected") and w.get("alive")
-        bits = ["online" if on else "offline"]
+        bits = ["online" if on else ("offline" if not p.get("connected") else "connected but app not responding")]
+        if on and w.get("stale"):
+            bits.append("still rendering, last update %ss ago (file sync catching up)" % w.get("age"))
         if w.get("paused"):
             bits.append("paused")
         if w.get("blender"):
@@ -137,7 +139,17 @@ def summary(s):
         out.append("Render: %s - %s, %d/%d frames rendered, %d arrived, time left %s" % (
             j.get("name"), j.get("state"), j.get("rendered", 0), j.get("total", 0), j.get("arrived", 0), fmt_dur(j.get("eta"))))
         for wid, w in (j.get("workers") or {}).items():
-            out.append("  %s: %s frames" % (w.get("name") or wid, w.get("frames", 0)))
+            line = "  %s: %s frames rendered" % (w.get("name") or wid, w.get("frames", 0))
+            if not w.get("local") and w.get("received") is not None and w.get("received") < w.get("frames", 0):
+                line += ", %d of them already on this Mac" % w["received"]
+            if j.get("state") == "running":
+                if not w.get("alive"):
+                    line += " - %s" % ("offline" if w.get("connected") is False else "not responding")
+                elif w.get("stale"):
+                    line += " - still rendering, last update %ss ago" % w.get("age")
+                elif (w.get("current") or {}).get("frame") is not None:
+                    line += " - on frame %s" % w["current"]["frame"]
+            out.append(line)
         if j.get("video"):
             out.append("Video ready: %s" % j["video"]["mp4"])
         if j.get("error"):
